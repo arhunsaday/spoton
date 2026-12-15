@@ -207,7 +207,7 @@ export function TopBar() {
       <div className="ml-auto flex items-center gap-1">
         <ViewToggle />
 
-        {user && user.product !== "premium" && (
+        {user?.product && user.product !== "premium" && (
           <Badge variant="warning">Non premium account</Badge>
         )}
 

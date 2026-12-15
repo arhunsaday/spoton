@@ -24,7 +24,7 @@ export interface SpotifyPlaylist {
   id: string;
   name: string;
   images: SpotifyImage[];
-  tracks: { total: number };
+  items: { total: number };
   owner: { display_name?: string; id: string };
   /** Anyone the owner invited can edit it — so it's a valid target. */
   collaborative?: boolean;

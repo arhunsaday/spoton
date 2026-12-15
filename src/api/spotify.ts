@@ -18,10 +18,10 @@ export const isLikedId = (id: string | null | undefined) =>
   id === LIKED_SOURCE_ID;
 
 /* Page sizes and write batch sizes are per-endpoint API maximums. */
-const PLAYLIST_PAGE = 100; // GET /playlists/{id}/tracks
+const PLAYLIST_PAGE = 100; // GET /playlists/{id}/items
 const SAVED_PAGE = 50; // GET /me/tracks
-const PLAYLIST_WRITE = 100; // POST/DELETE /playlists/{id}/tracks
-const SAVED_WRITE = 50; // PUT/DELETE /me/tracks
+const PLAYLIST_WRITE = 100; // POST/DELETE /playlists/{id}/items
+const SAVED_WRITE = 40; // PUT/DELETE /me/library
 
 /** Largest batch a single write to this target may carry. */
 export const writeBatchSize = (targetId: string) =>
@@ -32,8 +32,8 @@ export const writeBatchSize = (targetId: string) =>
  * which is roughly 4x the bytes of everything we use. `external_ids` has to be
  * named explicitly or the filter drops it. */
 const TRACK_FIELDS =
-  "total,next,items(track(id,uri,name,duration_ms,artists(id,name),album(name,images),external_ids))";
-const ID_FIELDS = "total,next,items(track(id))";
+  "total,next,items(item(id,uri,name,duration_ms,artists(id,name),album(name,images),external_ids))";
+const ID_FIELDS = "total,next,items(item(id))";
 
 const uriFor = (trackId: string) => `spotify:track:${trackId}`;
 
@@ -51,7 +51,7 @@ export async function getMe(): Promise<SpotifyUser> {
 }
 
 /** All of the user's playlists (follows pagination).
- *  Each item carries `snapshot_id` + `tracks.total`, which doubles as a free
+ *  Each item carries `snapshot_id` + `items.total`, which doubles as a free
  *  cache stamp for every playlist — see `stampFromPlaylist`. */
 export async function getMyPlaylists(): Promise<SpotifyPlaylist[]> {
   const out: SpotifyPlaylist[] = [];
@@ -66,16 +66,21 @@ export async function getMyPlaylists(): Promise<SpotifyPlaylist[]> {
   return out;
 }
 
+/** Liked Songs entries carry the track under `track`, playlist entries
+ *  under `item` (null for unavailable entries, or an episode). */
 interface TrackItem {
-  track: SpotifyTrack | null;
+  track?: SpotifyTrack | null;
+  item?: SpotifyTrack | null;
 }
+
+const trackOf = (it: TrackItem) => it.item ?? it.track ?? null;
 
 /* ------------------------------------------------------------------ stamps */
 
 export function stampFromPlaylist(p: SpotifyPlaylist): ListStamp {
   return {
     snapshot: p.snapshot_id ?? null,
-    total: p.tracks?.total ?? 0,
+    total: p.items?.total ?? 0,
     firstId: null,
   };
 }
@@ -83,11 +88,11 @@ export function stampFromPlaylist(p: SpotifyPlaylist): ListStamp {
 async function getPlaylistStamp(playlistId: string): Promise<ListStamp> {
   const p = await spotifyFetch<{
     snapshot_id: string;
-    tracks?: { total: number };
-  }>(`/playlists/${playlistId}?fields=snapshot_id,tracks(total)`);
+    items?: { total: number };
+  }>(`/playlists/${playlistId}?fields=snapshot_id,items(total)`);
   return {
     snapshot: p.snapshot_id ?? null,
-    total: p.tracks?.total ?? 0,
+    total: p.items?.total ?? 0,
     firstId: null,
   };
 }
@@ -99,7 +104,7 @@ async function getLikedStamp(): Promise<ListStamp> {
   return {
     snapshot: null,
     total: p.total ?? 0,
-    firstId: p.items?.[0]?.track?.id ?? null,
+    firstId: (p.items?.[0] && trackOf(p.items[0])?.id) ?? null,
   };
 }
 
@@ -124,7 +129,8 @@ async function pageTracks(
     total = page.total ?? total;
     // local files and unavailable entries come back as null / id-less
     for (const it of page.items || []) {
-      if (it.track && it.track.id) out.push(it.track);
+      const t = trackOf(it);
+      if (t && t.id) out.push(t);
     }
     loaded += (page.items || []).length;
     opts.onProgress?.(Math.min(loaded, total || loaded), total);
@@ -143,7 +149,7 @@ export function getSourceTracks(
   return isLikedId(sourceId)
     ? pageTracks(`/me/tracks?limit=${SAVED_PAGE}`, opts)
     : pageTracks(
-        `/playlists/${sourceId}/tracks?limit=${PLAYLIST_PAGE}&fields=${TRACK_FIELDS}`,
+        `/playlists/${sourceId}/items?limit=${PLAYLIST_PAGE}&fields=${TRACK_FIELDS}`,
         opts,
       );
 }
@@ -156,11 +162,14 @@ export async function getTargetTrackIds(
   const ids: string[] = [];
   let url: string | null = isLikedId(targetId)
     ? `/me/tracks?limit=${SAVED_PAGE}`
-    : `/playlists/${targetId}/tracks?limit=${PLAYLIST_PAGE}&fields=${ID_FIELDS}`;
+    : `/playlists/${targetId}/items?limit=${PLAYLIST_PAGE}&fields=${ID_FIELDS}`;
   while (url) {
     const page: Paged<TrackItem> = await spotifyFetch<Paged<TrackItem>>(url);
     if (alive && !alive()) break;
-    for (const it of page.items || []) if (it.track?.id) ids.push(it.track.id);
+    for (const it of page.items || []) {
+      const id = trackOf(it)?.id;
+      if (id) ids.push(id);
+    }
     url = page.next;
   }
   return ids;
@@ -178,14 +187,16 @@ export async function addTracksToTarget(
   if (trackIds.length === 0) return null;
   if (isLikedId(targetId)) {
     for (const part of chunk(trackIds, SAVED_WRITE)) {
-      await spotifyFetch(`/me/tracks?ids=${part.join(",")}`, { method: "PUT" });
+      await spotifyFetch(`/me/library?uris=${part.map(uriFor).join(",")}`, {
+        method: "PUT",
+      });
     }
     return null;
   }
   let snapshot: string | null = null;
   for (const part of chunk(trackIds, PLAYLIST_WRITE)) {
     const res = await spotifyFetch<{ snapshot_id?: string }>(
-      `/playlists/${targetId}/tracks`,
+      `/playlists/${targetId}/items`,
       { method: "POST", body: JSON.stringify({ uris: part.map(uriFor) }) },
     );
     snapshot = res?.snapshot_id ?? null;
@@ -200,7 +211,7 @@ export async function removeTracksFromTarget(
   if (trackIds.length === 0) return null;
   if (isLikedId(targetId)) {
     for (const part of chunk(trackIds, SAVED_WRITE)) {
-      await spotifyFetch(`/me/tracks?ids=${part.join(",")}`, {
+      await spotifyFetch(`/me/library?uris=${part.map(uriFor).join(",")}`, {
         method: "DELETE",
       });
     }
@@ -209,10 +220,10 @@ export async function removeTracksFromTarget(
   let snapshot: string | null = null;
   for (const part of chunk(trackIds, PLAYLIST_WRITE)) {
     const res = await spotifyFetch<{ snapshot_id?: string }>(
-      `/playlists/${targetId}/tracks`,
+      `/playlists/${targetId}/items`,
       {
         method: "DELETE",
-        body: JSON.stringify({ tracks: part.map((id) => ({ uri: uriFor(id) })) }),
+        body: JSON.stringify({ items: part.map((id) => ({ uri: uriFor(id) })) }),
       },
     );
     snapshot = res?.snapshot_id ?? null;

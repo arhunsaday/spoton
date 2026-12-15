@@ -227,7 +227,7 @@ export function SetupDialog() {
                         <Row
                           key={p.id}
                           title={p.name}
-                          subtitle={`${p.tracks.total} tracks${
+                          subtitle={`${p.items.total} tracks${
                             g.id === "mine"
                               ? ""
                               : ` · ${p.owner.display_name ?? p.owner.id}`
@@ -411,7 +411,7 @@ function FeedTargetPicker() {
     const writable = playlists.filter((p) => editable(groupOf(p, me)));
     const all = [
       { id: LIKED_SOURCE_ID, name: "Liked Songs", sub: "your saved tracks", img: undefined as string | undefined },
-      ...writable.map((p) => ({ id: p.id, name: p.name, sub: `${p.tracks.total} tracks`, img: p.images?.[0]?.url })),
+      ...writable.map((p) => ({ id: p.id, name: p.name, sub: `${p.items.total} tracks`, img: p.images?.[0]?.url })),
     ];
     return term ? all.filter((o) => o.name.toLowerCase().includes(term)) : all;
   }, [playlists, me, q]);

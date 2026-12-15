@@ -20,7 +20,7 @@ import { isLikedId } from "@/api/spotify";
 import { idbClearAll, idbDel, idbGet, idbSet } from "./idb";
 
 /** Bump to discard every cached list after a shape change. */
-const CACHE_V = 1;
+const CACHE_V = 2;
 
 export interface Entry<T> {
   v: number;
