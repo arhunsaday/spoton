@@ -43,10 +43,10 @@ It takes about five minutes.
    app accepts at most **5 users**, and anyone not on this list gets
    `403` errors.
 
-> Individual developers can't get out of development mode (extended quota is
-> for organisations only), so the 5-user limit and the shared request quota are
-> permanent. That's fine for a personal tool. Spoton caches heavily to stay
-> under the quota.
+> Spotify's Personal tier (ex development mode) caps an app at 5 users and
+> shares one request quota across all your apps. Lifting the cap means the
+> Business tier, which needs a registered business and KYB verification. That's
+> fine for a personal tool. Spoton caches heavily to stay under the quota.
 
 ## 2. Run it locally
 
@@ -80,8 +80,10 @@ pnpm build
 Serve `dist/` from any static host with HTTPS (Netlify, Vercel, Cloudflare
 Pages, GitHub Pages…), at the **root** of the domain, since the redirect URI is
 the origin plus `/`. Add that HTTPS URL to the app's Redirect URIs in the
-dashboard, and set `VITE_SPOTIFY_CLIENT_ID` in the host's build environment
-(or paste it on the login screen).
+dashboard, and set `VITE_SPOTIFY_CLIENT_ID` in the host's build environment.
+With it set, the login screen shows only **Log in with Spotify**, so the people
+you allowlist never see the Client ID or redirect URI. Without it, visitors
+paste a Client ID themselves.
 
 ## Using it
 

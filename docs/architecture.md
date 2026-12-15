@@ -115,12 +115,12 @@ arrives, unless the user has navigated in the meantime.
 
 ## Add / remove track calls
 
-- Add: `POST /v1/playlists/{playlist_id}/tracks` with `{ uris: ["spotify:track:ID"] }`.
-- Remove: `DELETE /v1/playlists/{playlist_id}/tracks` with
-  `{ tracks: [{ uri: "spotify:track:ID" }] }`.
+- Add: `POST /v1/playlists/{playlist_id}/items` with `{ uris: ["spotify:track:ID"] }`.
+- Remove: `DELETE /v1/playlists/{playlist_id}/items` with
+  `{ items: [{ uri: "spotify:track:ID" }] }`.
 - **Liked Songs** is a target like any other in the UI, but routes to
-  `PUT`/`DELETE /v1/me/tracks?ids=…` instead, batches 50 ids per request rather
-  than 100, and has no `snapshot_id` to validate against.
+  `PUT`/`DELETE /v1/me/library?uris=spotify:track:…` instead, batches 40 URIs
+  per request rather than 100, and has no `snapshot_id` to validate against.
 - Track "already in playlist" state where possible to make the hotkey a true
   toggle and to power duplicate detection (could-have).
 

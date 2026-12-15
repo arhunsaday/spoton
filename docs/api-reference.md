@@ -15,15 +15,20 @@
 
 ## Spotify Web API (base `https://api.spotify.com/v1`)
 
-- `GET /me` → account info; `product` field = `premium` | `free` (Premium check).
-- `GET /me/playlists?limit=20` → user's playlists.
-- `GET /playlists/{id}/tracks?limit=25` → tracks. **Do NOT over-filter with
-  `fields=`** — it can strip `external_ids`. Each item: `track.id`, `track.name`,
-  `track.artists[].name`, `track.album.images[]`, `track.external_ids.isrc`.
+- `GET /me` → account info. `product` was removed in Feb 2026 for Personal-tier
+  apps, so it can't be relied on as a Premium check.
+- `GET /me/playlists?limit=50` → user's playlists; count is `items.total`
+  (`tracks.total` is deprecated).
+- `GET /playlists/{id}/items?limit=100` → entries. **Do NOT over-filter with
+  `fields=`** — it can strip `external_ids`. Each entry: `item.id`, `item.name`,
+  `item.artists[].name`, `item.album.images[]`, `item.external_ids.isrc`
+  (`track` is a deprecated alias of `item`).
+- `GET /me/tracks` → Liked Songs, entries still under `track`.
+- `PUT`/`DELETE /me/library?uris=spotify:track:ID,…` → save/unsave, max 40.
 - `GET /tracks/{id}` → single full track; reliably includes `external_ids.isrc`
   (useful fallback if the playlist endpoint omits it).
-- `POST /playlists/{id}/tracks` body `{ "uris": ["spotify:track:ID"] }` → add.
-- `DELETE /playlists/{id}/tracks` body `{ "tracks": [{ "uri": "spotify:track:ID" }] }`
+- `POST /playlists/{id}/items` body `{ "uris": ["spotify:track:ID"] }` → add.
+- `DELETE /playlists/{id}/items` body `{ "items": [{ "uri": "spotify:track:ID" }] }`
   → remove.
 - 429 body: `{"error":{"status":429,"reason":"QUOTA_EXCEEDED"}}` — dev-mode
   shared bucket. Back off / cache.

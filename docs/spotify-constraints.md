@@ -25,12 +25,17 @@ was confirmed against Spotify's developer blog / docs during the planning chat.
    sandbox means you cannot programmatically click/control it or wire keyboard
    shortcuts. Rejected.
 
-## 2. Extended quota mode is org-only — 2025-05-15
+## 2. Personal tier (ex development mode) — updated 2026-12-08
 
-- Extended quota mode now only accepts applications from **organizations**, with
-  requirements incl. a registered business, a launched service, and **≥250k
-  MAUs**. An individual cannot qualify.
-- **Consequence:** the app stays in **development mode** forever.
+- 2025-05-15: extended quota became org-only with **≥250k MAUs**.
+- 2026-02-11: dev mode requires Premium, 5 users per Client ID, and a reduced
+  endpoint set (see `api-reference.md`).
+- 2026-07-23: up to 25 Client IDs per developer, but **one quota shared by all
+  of them**.
+- 2026-12-08: dev mode → **Personal tier**, extended quota → **Business tier**.
+  The 250k MAU rule is gone; Business needs a registered business, KYB
+  verification and an app review.
+- **Consequence:** Spoton stays on the **Personal tier**.
   - Max **5 users**, each manually **allowlisted** in the dashboard
     (Settings → User Management). Non-allowlisted users get 403 on API calls.
   - **Shared quota bucket** across grouped endpoints → 429 with

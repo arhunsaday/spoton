@@ -27,11 +27,16 @@ This is a **personal tool**, not a launchable public product (see constraints).
    the iTunes Search API instead** (match by ISRC → fall back to name+artist
    search). See `docs/spotify-constraints.md`.
 
-2. **Cannot leave development mode as an individual.** Since 2025-05-15, extended
-   quota mode is org-only and requires ~250k MAU. So the app lives permanently in
-   **development mode**: max **5 allowlisted users**, and a **shared quota bucket**
-   (429 `QUOTA_EXCEEDED` if hammered). This is fine for a personal tool. Cache
-   aggressively to stay under quota.
+2. **Personal tier: 5 users.** Development mode was renamed the **Personal
+   tier** (2026-12-08): max **5 allowlisted users** per app, and since 2026-07-23
+   one **quota shared by every app of the developer account** (429 with
+   `reason: QUOTA_EXCEEDED`). The **Business tier** (ex extended quota) dropped
+   the 250k MAU rule but needs a registered business that passes KYB and an app
+   review. Spoton stays on Personal. Cache aggressively to stay under quota.
+   The Feb 2026 API cut also applies: playlist contents/writes go through
+   `/playlists/{id}/items` (entries under `item`), Liked Songs writes through
+   `PUT/DELETE /me/library?uris=` (max 40), and `/me` no longer returns
+   `product`.
 
 3. **App owner must have Spotify Premium** for a dev-mode app to function at all,
    and Premium is required for the Web Playback SDK anyway.
