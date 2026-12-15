@@ -50,12 +50,13 @@ async function challenge(verifier: string): Promise<string> {
   return b64url(digest);
 }
 
+/** Set at build time for a deployed instance; it then wins over anything a
+ *  visitor might have pasted, and the login screen hides the setup fields. */
+export const BUILT_IN_CLIENT_ID =
+  import.meta.env.VITE_SPOTIFY_CLIENT_ID?.trim() ?? "";
+
 export function getClientId(): string {
-  return (
-    localStorage.getItem(LS.clientId) ||
-    import.meta.env.VITE_SPOTIFY_CLIENT_ID ||
-    ""
-  );
+  return BUILT_IN_CLIENT_ID || localStorage.getItem(LS.clientId) || "";
 }
 
 export function setClientId(id: string) {

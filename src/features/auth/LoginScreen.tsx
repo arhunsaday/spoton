@@ -11,7 +11,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuthStore } from "@/store/useAuthStore";
-import { getClientId, redirectUri, setClientId } from "@/auth/pkce";
+import {
+  BUILT_IN_CLIENT_ID,
+  getClientId,
+  redirectUri,
+  setClientId,
+} from "@/auth/pkce";
 
 export function LoginScreen() {
   const login = useAuthStore((s) => s.login);
@@ -50,47 +55,51 @@ export function LoginScreen() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="cid">Spotify Client ID</Label>
-            <Input
-              id="cid"
-              value={clientId}
-              onChange={(e) => setId(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && onLogin()}
-              placeholder="paste your app's Client ID"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
+          {!BUILT_IN_CLIENT_ID && (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="cid">Spotify Client ID</Label>
+                <Input
+                  id="cid"
+                  value={clientId}
+                  onChange={(e) => setId(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && onLogin()}
+                  placeholder="paste your app's Client ID"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </div>
 
-          <div className="space-y-1.5">
-            <Label>Redirect URI to register (exactly)</Label>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 truncate rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs">
-                {uri}
-              </code>
-              <Button variant="outline" size="icon-sm" onClick={copy}>
-                {copied ? (
-                  <Check className="h-4 w-4 text-success" />
-                ) : (
-                  <Copy className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              In your{" "}
-              <a
-                href="https://developer.spotify.com/dashboard"
-                target="_blank"
-                rel="noreferrer"
-                className="underline"
-              >
-                Spotify dashboard
-              </a>
-              : add this redirect URI, and add your account under User
-              Management (dev-mode allowlist).
-            </p>
-          </div>
+              <div className="space-y-1.5">
+                <Label>Redirect URI to register (exactly)</Label>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 truncate rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs">
+                    {uri}
+                  </code>
+                  <Button variant="outline" size="icon-sm" onClick={copy}>
+                    {copied ? (
+                      <Check className="h-4 w-4 text-success" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    )}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  In your{" "}
+                  <a
+                    href="https://developer.spotify.com/dashboard"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline"
+                  >
+                    Spotify dashboard
+                  </a>
+                  : add this redirect URI, and add your account under User
+                  Management (dev-mode allowlist).
+                </p>
+              </div>
+            </>
+          )}
 
           {error && <p className="text-sm text-destructive">{error}</p>}
 
