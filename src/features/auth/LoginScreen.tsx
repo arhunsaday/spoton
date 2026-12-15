@@ -50,8 +50,7 @@ export function LoginScreen() {
           />
           <CardTitle>Spoton</CardTitle>
           <CardDescription>
-            Fast, keyboard-driven playlist triage. Runs entirely in your browser
-            (PKCE, no backend). Requires Spotify Premium.
+            Fast, keyboard-driven playlist triage. Requires Spotify Premium.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
