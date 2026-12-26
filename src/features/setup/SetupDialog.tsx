@@ -1,3 +1,4 @@
+import { PlaylistTools } from "../tools/PlaylistTools";
 import { useEffect, useMemo, useState } from "react";
 import {
   Check,
@@ -305,6 +306,7 @@ export function SetupDialog() {
         </Tabs>
 
         <div className="flex justify-end border-t border-border p-4">
+          <div className="mr-auto"><PlaylistTools /></div>
           <Button onClick={() => setOpen(false)}>Done</Button>
         </div>
       </DialogContent>
