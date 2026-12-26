@@ -108,6 +108,45 @@ async function test(browser, width) {
     if (process.env.SHOTS) await header.screenshot({ path: "/tmp/header.png" });
     await header.getByRole("button", { name: "Playlist tools" }).click();
   } else await click("Playlist tools");
+  await click("Find song");
+  const search = page.getByRole("textbox", { name: "Find song" });
+  await search.fill("Low Tide");
+  await click("Search");
+  await page.getByText(/4 \/ 4 checked/).waitFor();
+  await page.getByText(/Late Night · #1, #103, #105/).waitFor();
+  await search.fill("spotify:track:1");
+  await page.getByText(/After Dark · 2 playlists/).waitFor();
+  await search.fill("Low Tide");
+  await page.getByText(/2 songs ·/).waitFor();
+  if (process.env.SHOTS && width === 390)
+    await page.screenshot({ path: "/tmp/find.png" });
+  await click("Merge");
+  await check(/Morning Mix/).click();
+  await check(/Late Night/).click();
+  await click("Preview merge");
+  await page.getByText("103 unique songs · 5 repeats skipped").waitFor();
+  await page.getByLabel("New playlist name").fill("Weekend");
+  if (process.env.SHOTS && width > 400)
+    await page.screenshot({ path: "/tmp/merge.png" });
+  stale = true;
+  await click("Create private playlist");
+  await page.getByText(/Playlist changed/).waitFor();
+  assert.equal(writes.length, 0);
+  stale = false;
+  await click("Back");
+  await click("Preview merge");
+  await click("Create private playlist");
+  await page.getByText(/Open merged playlist/).waitFor();
+  assert.deepEqual(writes[0], [
+    "/me/playlists",
+    { name: "Weekend", public: false },
+  ]);
+  assert.deepEqual(
+    writes.slice(1).flatMap((x) => x[1].uris),
+    [1, 103, ...songs.slice(1, 102)].map((id) => "spotify:track:" + id),
+  );
+  writes.length = 0;
+  await click("Compare");
   await page.getByRole("combobox").last().selectOption("1");
   await click("Scan");
   await click("Only A 101");

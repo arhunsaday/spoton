@@ -1,3 +1,4 @@
+import { FindSong, Merge } from "./LibraryTools";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -60,7 +61,8 @@ function Tools({
   const scope = useAuthStore((s) => s.tokens?.scope);
   const allowed =
     !scope || scope.split(" ").includes("playlist-modify-private");
-  const [clean, mode] = useState(false);
+  const [tool, mode] = useState(0);
+  const clean = tool === 1;
   const [a, left] = useState(
     playlists.find((p) => p.id === source)?.id ?? playlists[0]?.id ?? "",
   );
@@ -189,43 +191,54 @@ function Tools({
       <DialogHeader className="text-left">
         <DialogTitle>Playlist tools</DialogTitle>
         <DialogDescription>
-          {clean
-            ? "Skip exact repeats in a new private copy. Your original stays intact."
-            : "Compare unique songs by Spotify ID, including all pages."}
+          {tool === 2
+            ? "Find a song across your playlists by title, artist or Spotify link."
+            : tool === 3
+              ? "Combine playlists in selection order. Keep the first copy of each Spotify track."
+              : clean
+                ? "Skip exact repeats in a new private copy. Your original stays intact."
+                : "Compare unique songs by Spotify ID, including all pages."}
         </DialogDescription>
       </DialogHeader>
       {!review && (
         <>
           <div className="flex rounded-lg bg-secondary p-1">
-            {["Compare", "Clean"].map((t, i) => (
+            {["Compare", "Clean", "Find song", "Merge"].map((t, i) => (
               <Button
                 key={t}
                 size="sm"
-                className="flex-1"
-                variant={clean === !!i ? "outline" : "ghost"}
-                aria-pressed={clean === !!i}
+                className="flex-1 px-1 text-xs sm:text-sm"
+                disabled={busy}
+                variant={tool === i ? "outline" : "ghost"}
+                aria-pressed={tool === i}
                 onClick={() => {
                   reset();
-                  mode(!!i);
+                  mode(i);
                 }}
               >
                 {t}
               </Button>
             ))}
           </div>
-          <div className="flex items-end gap-2">
-            {picker(clean ? "Playlist" : "A", a, (v) => {
-              left(v);
-              if (v === b) right("");
-            })}
-            {!clean && picker("B", b, right)}
-            <Button
-              disabled={!a || (!clean && (!b || a === b)) || loading}
-              onClick={run}
-            >
-              {loading ? "Reading…" : data.length ? "Rescan" : "Scan"}
-            </Button>
-          </div>
+          {tool === 2 ? (
+            <FindSong />
+          ) : tool === 3 ? (
+            <Merge busy={busy} setBusy={setBusy} allowed={allowed} />
+          ) : (
+            <div className="flex items-end gap-2">
+              {picker(clean ? "Playlist" : "A", a, (v) => {
+                left(v);
+                if (v === b) right("");
+              })}
+              {!clean && picker("B", b, right)}
+              <Button
+                disabled={!a || (!clean && (!b || a === b)) || loading}
+                onClick={run}
+              >
+                {loading ? "Reading…" : data.length ? "Rescan" : "Scan"}
+              </Button>
+            </div>
+          )}
         </>
       )}
       {error && (

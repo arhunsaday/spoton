@@ -13,6 +13,16 @@ const changed = "Playlist changed or incomplete. Scan again.";
 
 export async function scan(id: string, signal: AbortSignal) {
   const stamp = await getStamp(id);
+  const items = await readSongs(id, signal);
+  if (!stamp.snapshot || items.total !== stamp.total) throw Error(changed);
+  const result = { id, snapshot: stamp.snapshot, ...items };
+  await verify(result);
+  return result;
+}
+
+// Read-only search needs just the item pages, without snapshot requests.
+export async function readSongs(id: string, signal: AbortSignal) {
+  let total: number | undefined;
   const songs: Song[] = [];
   let count = 0;
   let path: string | null =
@@ -21,7 +31,8 @@ export async function scan(id: string, signal: AbortSignal) {
     "/items?limit=50&fields=total,next,items(is_local,item(id,uri,name,artists(id,name),album(name)))";
   while (path) {
     const page: Page = await spotifyFetch<Page>(path, { signal });
-    if (page.total !== stamp.total || (page.next && !page.items.length))
+    total ??= page.total;
+    if (page.total !== total || (page.next && !page.items.length))
       throw Error(changed);
     for (const row of page.items) {
       count++;
@@ -35,18 +46,11 @@ export async function scan(id: string, signal: AbortSignal) {
       )
         songs.push({ ...track, position: count });
     }
-    if (count > stamp.total) throw Error(changed);
+    if (count > total) throw Error(changed);
     path = page.next;
   }
-  if (!stamp.snapshot || count !== stamp.total) throw Error(changed);
-  const result = {
-    id,
-    snapshot: stamp.snapshot,
-    songs,
-    skipped: count - songs.length,
-  };
-  await verify(result);
-  return result;
+  if (count !== total) throw Error(changed);
+  return { songs, skipped: count - songs.length, total };
 }
 
 export type Scan = Awaited<ReturnType<typeof scan>>;
@@ -66,12 +70,28 @@ export async function saveCopy(
     .filter((s) => !excluded.has(s.position))
     .map((s) => s.id);
   if (source.skipped || !ids.length || !excluded.size) throw Error(changed);
-  await verify(source);
+  await savePrivate([source], name, ids, created);
+}
+
+export async function savePrivate(
+  sources: Scan[],
+  name: string,
+  ids: string[],
+  created: (id: string) => void,
+) {
+  if (
+    !ids.length ||
+    !name.trim() ||
+    !sources.length ||
+    sources.some((s) => s.skipped)
+  )
+    throw Error(changed);
+  for (const source of sources) await verify(source);
   const copy = await spotifyFetch<{ id: string }>("/me/playlists", {
     method: "POST",
     body: JSON.stringify({ name, public: false }),
   });
-  if (!copy?.id || copy.id === source.id)
+  if (!copy?.id || sources.some((source) => copy.id === source.id))
     throw Error("Could not verify the new playlist.");
   created(copy.id);
   await addTracksToTarget(copy.id, ids);
