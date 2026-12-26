@@ -25,6 +25,7 @@ import { countPending, useSessionStore } from "@/store/useSessionStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useUiStore } from "@/store/useUiStore";
 import { cn } from "@/lib/utils";
+import { PlaylistTools } from "../tools/PlaylistTools";
 import { TrackJump } from "./TrackJump";
 
 /** Focus (one track, keyboard-first) ↔ Feed (swipe deck). */
@@ -211,6 +212,7 @@ export function TopBar() {
           <Badge variant="warning">Non premium account</Badge>
         )}
 
+        <PlaylistTools compact />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

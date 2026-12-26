@@ -1,3 +1,5 @@
+import { useAuthStore } from "@/store/useAuthStore";
+import { useUiStore } from "@/store/useUiStore";
 import { create } from "zustand";
 import { toast } from "sonner";
 import { addTracksToTarget, getTargetTrackIds } from "@/api/spotify";
@@ -8,83 +10,141 @@ import type { SpotifyTrack } from "@/types";
 
 export type Side = "left" | "right";
 
-/* The feed files to ONE playlist, chosen on its own (setup → Feed), not to
- * the hotkey targets. It writes straight through — the feed has no Apply
- * button — and keeps that playlist's track ids so a swipe never adds a
- * duplicate. */
-
-interface FeedState {
-  /** ids already in the feed playlist (null until loaded) */
-  ids: Set<string> | null;
-  loadedFor: string | null;
-  load: (playlistId: string) => Promise<void>;
-  _mark: (trackId: string, present: boolean) => void;
+// Serialize reads and writes so rapid swipes cannot race a membership load
+// or add the same song twice while a previous request is in flight.
+type Membership = Record<string, Set<string> | undefined>;
+export const useFeedStore = create<{ ids: Membership }>(() => ({ ids: {} }));
+let queue = Promise.resolve();
+function enqueue(work: () => Promise<void>) {
+  const user = useAuthStore.getState().user;
+  queue = queue
+    .then(async () => {
+      if (user && user === useAuthStore.getState().user) await work();
+    })
+    .catch(() => {
+      toast.error("Could not sync Feed. Check Spotify.");
+    });
 }
 
-export const useFeedStore = create<FeedState>((set, get) => ({
-  ids: null,
-  loadedFor: null,
-  load: async (playlistId) => {
-    if (get().loadedFor === playlistId) return;
-    set({ ids: null, loadedFor: playlistId });
-    try {
-      const ids = await getTargetTrackIds(playlistId, () => get().loadedFor === playlistId);
-      if (get().loadedFor === playlistId) set({ ids: new Set(ids) });
-    } catch {
-      // unknown membership: adds still work, the duplicate check just can't help
-      if (get().loadedFor === playlistId) set({ ids: new Set() });
+function update(id: string, value?: Set<string>) {
+  useFeedStore.setState((s) => ({ ids: { ...s.ids, [id]: value } }));
+}
+
+async function membership(id: string, active: () => boolean) {
+  const known = useFeedStore.getState().ids[id];
+  if (known) return known;
+  const ids = new Set(await getTargetTrackIds(id, active));
+  if (!active()) throw Error("Session changed");
+  update(id, ids);
+  return ids;
+}
+
+export function prepareFeed(ids: string[]) {
+  const user = useAuthStore.getState().user;
+  const active = () =>
+    user === useAuthStore.getState().user &&
+    useUiStore.getState().view === "feed" &&
+    useLibraryStore.getState().feedTargetIds === ids;
+  enqueue(async () => {
+    if (!active()) return;
+    for (const id of Object.keys(useFeedStore.getState().ids)) {
+      if (!ids.includes(id)) update(id);
     }
-  },
-  _mark: (trackId, present) => {
-    const ids = new Set(get().ids ?? []);
-    if (present) ids.add(trackId);
-    else ids.delete(trackId);
-    set({ ids });
-    // keep the hotkey targets' ticks right when it's also one of them
-    const id = get().loadedFor;
-    const session = useSessionStore.getState();
-    if (id && session.membership[id]) session._setMembership(id, trackId, present, true);
-  },
-}));
-
-export function feedTarget(): { id: string; name: string } | null {
-  const { feedTargetId, playlists } = useLibraryStore.getState();
-  if (!feedTargetId) return null;
-  if (feedTargetId === LIKED_SOURCE_ID) return { id: feedTargetId, name: "Liked Songs" };
-  const p = playlists.find((x) => x.id === feedTargetId);
-  return { id: feedTargetId, name: p?.name ?? "your playlist" };
+    for (const id of ids) {
+      if (!active()) return;
+      try {
+        await membership(id, active);
+      } catch (e) {
+        // Retry unknown membership on swipe, never assume an empty list.
+        if (e instanceof QuotaError) break;
+      }
+    }
+  });
 }
 
-async function addToFeed(track: SpotifyTrack, target: { id: string; name: string }) {
-  const feed = useFeedStore.getState();
-  feed._mark(track.id, true);
-  try {
-    await addTracksToTarget(target.id, [track.id]);
-    // no toast: the card's own swipe feedback is enough, and a toast per
-    // swipe stacks up fast in the feed. Failures still surface below.
-  } catch (e) {
-    useFeedStore.getState()._mark(track.id, false);
-    toast.error(
-      e instanceof QuotaError ? "Spotify quota exceeded — try again shortly" : `Couldn't add to ${target.name}`,
-    );
-  }
+useAuthStore.subscribe((s, prev) => {
+  if (s.user !== prev.user) useFeedStore.setState({ ids: {} });
+});
+useUiStore.subscribe((s, prev) => {
+  if (s.view !== prev.view) useFeedStore.setState({ ids: {} });
+});
+
+function label(id: string) {
+  if (id === LIKED_SOURCE_ID) return "Liked Songs";
+  return (
+    useLibraryStore.getState().playlists.find((p) => p.id === id)?.name ??
+    "your playlist"
+  );
 }
 
-/** Right = add the current track to the feed playlist (never twice), left =
- *  skip. Both move on. Returns what happened, for the UI's feedback. */
-export function commitSwipe(side: Side): "added" | "already" | "skipped" | "no-target" {
+export function feedTarget() {
+  const ids = useLibraryStore.getState().feedTargetIds;
+  if (!ids.length) return null;
+  return {
+    ids,
+    name: ids.length === 1 ? label(ids[0]) : ids.length + " destinations",
+  };
+}
+
+function file(track: SpotifyTrack, ids: string[]) {
+  const user = useAuthStore.getState().user;
+  const active = () => user === useAuthStore.getState().user;
+  enqueue(async () => {
+    const failed: string[] = [];
+    for (const id of ids) {
+      if (!active()) return;
+      try {
+        const known = await membership(id, active);
+        if (!active()) return;
+        if (known.has(track.id)) continue;
+        await addTracksToTarget(id, [track.id]);
+        if (!active()) return;
+        update(id, new Set(known).add(track.id));
+        const session = useSessionStore.getState();
+        if (session.membership[id])
+          session._setMembership(id, track.id, true, true);
+      } catch (e) {
+        if (!active()) return;
+        update(id); // a lost response may have reached Spotify
+        if (e instanceof QuotaError) {
+          failed.push(...ids.slice(ids.indexOf(id)));
+          break;
+        }
+        failed.push(id);
+      }
+    }
+    if (failed.length)
+      toast.error(
+        "Check “" + track.name + "” in " + failed.map(label).join(", "),
+        {
+          action: {
+            label: "Retry",
+            onClick: () => {
+              if (active()) file(track, failed);
+            },
+          },
+        },
+      );
+  });
+}
+
+export function commitSwipe(
+  side: Side,
+): "added" | "already" | "skipped" | "no-target" {
   const session = useSessionStore.getState();
   const track = session.current();
   if (!track) return "skipped";
   let result: ReturnType<typeof commitSwipe> = "skipped";
   if (side === "right") {
     const target = feedTarget();
-    if (!target) return "no-target"; // stay: the user has to pick one first
-    if (useFeedStore.getState().ids?.has(track.id)) result = "already";
-    else {
-      void addToFeed(track, target);
+    if (!target) return "no-target";
+    const missing = target.ids.filter(
+      (id) => !useFeedStore.getState().ids[id]?.has(track.id),
+    );
+    if (missing.length) {
+      file(track, missing);
       result = "added";
-    }
+    } else result = "already";
   }
   session.next();
   return result;

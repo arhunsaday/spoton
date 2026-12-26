@@ -97,7 +97,7 @@ function Shell() {
           <main className="min-w-0 flex-1">
             {view === "feed" ? <FeedView /> : <FocusView />}
           </main>
-          {/* the feed is single-playlist: no hotkey targets, no player bar */}
+          {/* Feed has its own destinations: no hotkey targets, no player bar */}
           {view !== "feed" && (
             <aside className="hidden w-72 shrink-0 border-l border-border md:block xl:w-80">
               <TargetRail />
