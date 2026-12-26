@@ -30,6 +30,7 @@ import {
   feedTarget,
   registerFeedControls,
   useFeedStore,
+  prepareFeed,
   type Side,
 } from "./swipe";
 
@@ -59,15 +60,13 @@ export function FeedView() {
   const visualizer = useLibraryStore((s) => s.settings.visualizer !== false);
   const openSetup = useUiStore((s) => s.setSetupOpen);
 
-  const feedTargetId = useLibraryStore((s) => s.feedTargetId);
-  const loadFeedIds = useFeedStore((s) => s.load);
+  const feedTargetIds = useLibraryStore((s) => s.feedTargetIds);
+  const setupOpen = useUiStore((s) => s.setupOpen);
+  useEffect(() => {
+    if (!setupOpen) prepareFeed(feedTargetIds);
+  }, [feedTargetIds, setupOpen]);
   const track = tracks[index] ?? null;
   const cover = coverUrl(track, 600);
-
-  // what's already in the feed playlist, so a swipe never adds it twice
-  useEffect(() => {
-    if (feedTargetId) void loadFeedIds(feedTargetId);
-  }, [feedTargetId, loadFeedIds]);
 
   // warm covers a few cards ahead: paging must never show an empty square
   useEffect(() => {
@@ -110,7 +109,7 @@ export function FeedView() {
       <Backdrop />
       {visualizer && <Spectrum coverUrl={cover} className="h-[14%] max-h-32" />}
       <Deck tracks={tracks} index={index} />
-      {feedTargetId ? <Hint /> : <PickTarget />}
+      {feedTargetIds.length ? <Hint /> : <PickTarget />}
     </div>
   );
 }
@@ -443,7 +442,8 @@ function DeckCard({
 
 function Card({ track, children }: { track: SpotifyTrack; children?: React.ReactNode }) {
   const cover = coverUrl(track, 600);
-  const inFeed = useFeedStore((s) => !!s.ids?.has(track.id));
+  const destinations = useLibraryStore((s) => s.feedTargetIds);
+  const inFeed = useFeedStore((s) => destinations.length > 0 && destinations.every(id => s.ids[id]?.has(track.id)));
   const vinyl = useLibraryStore((s) => !!s.settings.vinyl);
   // only the card on screen spins — its neighbours sit still
   const playing = usePlayerStore((s) => s.playing);
@@ -451,7 +451,7 @@ function Card({ track, children }: { track: SpotifyTrack; children?: React.React
   const spinning = playing && onScreen;
   const check = inFeed && (
     <span
-      title="Already in your feed playlist"
+      title="Already in all selected destinations"
       // just the tick: a quiet hint, readable on any cover via its shadow
       className="pointer-events-none absolute right-3 top-3 z-10 text-white/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]"
     >
@@ -585,14 +585,14 @@ function PickTarget() {
   return (
     <div className="absolute inset-x-4 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-sm rounded-2xl border border-white/10 bg-popover/90 p-4 text-center text-sm shadow-2xl backdrop-blur md:bottom-10">
       <p className="text-muted-foreground">
-        Pick the playlist that swiping right adds to.
+        Choose where to save songs when you swipe right.
       </p>
       <button
         type="button"
         onClick={() => open(true, "feed")}
         className="mt-3 h-10 w-full rounded-xl bg-primary text-sm font-medium text-primary-foreground"
       >
-        Choose feed playlist
+        Choose feed playlists
       </button>
     </div>
   );

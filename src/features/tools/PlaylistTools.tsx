@@ -15,7 +15,7 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { compare, inspect } from "./analysis";
 import { scan, saveCopy, type Scan } from "./playlistApi";
 
-export function PlaylistTools() {
+export function PlaylistTools({ compact = false }: { compact?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   return (
@@ -26,13 +26,20 @@ export function PlaylistTools() {
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="ghost">
-          <Wrench className="mr-2 size-4" />
-          Playlist tools
+        <Button
+          variant="ghost"
+          size={compact ? "icon-sm" : "default"}
+          className={compact ? "hidden md:inline-flex" : undefined}
+          aria-label="Playlist tools"
+          title="Playlist tools"
+        >
+          <Wrench className={compact ? "size-4" : "mr-2 size-4"} />
+          {!compact && "Playlist tools"}
         </Button>
       </DialogTrigger>
       <DialogContent
         hideClose={busy}
+        onKeyDown={(event) => event.stopPropagation()}
         className="flex max-h-[90dvh] max-w-2xl flex-col gap-3 overflow-y-auto p-4 sm:p-6"
       >
         <Tools busy={busy} setBusy={setBusy} />

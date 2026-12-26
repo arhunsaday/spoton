@@ -10,11 +10,11 @@ async function test(browser, width) {
   page.on("pageerror", console.error);
   const writes = [];
   const songs = Array.from({ length: 102 }, (_, i) => i + 1).concat(1, 2, 1);
-  const lists = [songs, [1, 103, 103]];
+  const lists = [songs, [1, 103, 103], [], []];
   let stale = false,
     partial = false;
   const playlists = lists.map((a, i) => ({
-    name: ["Late Night", "Morning Mix"][i],
+    name: ["Late Night", "Morning Mix", "Coastal", "After Hours"][i],
     id: String(i),
     owner: { id: "me" },
     items: { total: a.length },
@@ -37,8 +37,15 @@ async function test(browser, width) {
           "Solstice",
         ][id] || "Song " + id,
       artists: [{ id: "p", name: "North Pier" }],
-      album: { name: id === 3 ? "Deluxe" : "After Dark" },
+      duration_ms: 180000,
+      album: { images: [], name: id === 3 ? "Deluxe" : "After Dark" },
     },
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "spoton.library",
+      JSON.stringify({ version: 2, state: { feedTargetId: "1" } }),
+    );
   });
   await page.addInitScript(() =>
     localStorage.setItem(
@@ -58,7 +65,7 @@ async function test(browser, width) {
     const path = u.pathname.slice(3);
     if (r.request().method() === "POST") {
       writes.push([path, r.request().postDataJSON()]);
-      if (partial && writes.length === 3)
+      if (partial && [3, 5].includes(writes.length))
         return r.fulfill({ status: 403, json: {} });
       return r.fulfill({ json: { id: "copy", snapshot_id: "new" } });
     }
@@ -85,7 +92,22 @@ async function test(browser, width) {
   await page.goto("http://127.0.0.1:5173/");
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
-  await click("Playlist tools");
+  await page.getByRole("button", { name: "Set source" }).nth(1).click();
+  await page.getByRole("tab", { name: "Feed" }).click();
+  const check = (name) => page.getByRole("checkbox", { name });
+  assert(await check(/Morning Mix/).isChecked());
+  await check(/Coastal/).click();
+  await check(/After Hours/).click();
+  await page.getByText("3 selected").waitFor();
+  if (process.env.SHOTS && width === 390)
+    await page.screenshot({ path: "/tmp/feed.png" });
+  if (width > 400) {
+    await click("Done");
+    const header = page.locator("header");
+    await header.getByRole("button", { name: "Keyboard shortcuts" }).waitFor();
+    if (process.env.SHOTS) await header.screenshot({ path: "/tmp/header.png" });
+    await header.getByRole("button", { name: "Playlist tools" }).click();
+  } else await click("Playlist tools");
   await page.getByRole("combobox").last().selectOption("1");
   await click("Scan");
   await click("Only A 101");
@@ -133,6 +155,28 @@ async function test(browser, width) {
     writes.slice(1).flatMap((x) => x[1].uris),
     songs.slice(0, 102).map((i) => "spotify:track:" + i),
   );
+  await page.keyboard.press("Escape");
+  if (width === 390) await click("Done");
+  await page.getByRole("radio").nth(1).click();
+  await click("Got it");
+  const lastWrite = () =>
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" &&
+        r.url().endsWith("/playlists/3/items"),
+    );
+  await Promise.all([lastWrite(), page.keyboard.press("ArrowRight")]);
+  assert.deepEqual(
+    writes.slice(3).map(([path, body]) => [path, body.uris]),
+    [
+      ["/playlists/2/items", ["spotify:track:1"]],
+      ["/playlists/3/items", ["spotify:track:1"]],
+    ],
+  );
+  if (partial) {
+    await Promise.all([lastWrite(), click("Retry")]);
+    assert.deepEqual(writes.slice(5), [writes[4]]);
+  }
   console.log(width, "passed");
   await page.close();
 }

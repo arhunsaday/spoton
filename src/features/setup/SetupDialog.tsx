@@ -399,12 +399,12 @@ function Row(props: {
   );
 }
 
-/** The feed's one destination: any playlist you can write to (or Liked
+/** Feed destinations: any playlist you can write to (or Liked
  *  Songs), chosen independently of the hotkey targets. */
 function FeedTargetPicker() {
   const playlists = useLibraryStore((s) => s.playlists);
-  const feedTargetId = useLibraryStore((s) => s.feedTargetId);
-  const setFeedTarget = useLibraryStore((s) => s.setFeedTarget);
+  const feedTargetIds = useLibraryStore((s) => s.feedTargetIds);
+  const toggleFeedTarget = useLibraryStore((s) => s.toggleFeedTarget);
   const me = useAuthStore((s) => s.user?.id);
   const [q, setQ] = useState("");
 
@@ -422,24 +422,25 @@ function FeedTargetPicker() {
     <>
       <div className="space-y-3 px-6 pb-4">
         <p className="text-sm text-muted-foreground">
-          In the feed, swiping right adds the track here — straight to Spotify,
-          no Apply needed. Only playlists you can edit are listed.
+          Swipe right to add a song directly to every selected playlist.
+          Songs already there are skipped.
+          <span className="block mt-1 text-foreground">{feedTargetIds.length} selected</span>
         </p>
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search playlists" className="pl-8" />
         </div>
       </div>
-      <div role="radiogroup" aria-label="Feed playlist" className="min-h-0 flex-1 space-y-1 overflow-y-auto border-t border-border p-3 scrollbar-thin">
+      <div role="group" aria-label="Feed playlists" className="min-h-0 flex-1 space-y-1 overflow-y-auto border-t border-border p-3 scrollbar-thin">
         {options.map((o) => {
-          const on = o.id === feedTargetId;
+          const on = feedTargetIds.includes(o.id);
           return (
             <button
               key={o.id}
               type="button"
-              role="radio"
+              role="checkbox"
               aria-checked={on}
-              onClick={() => setFeedTarget(o.id)}
+              onClick={() => toggleFeedTarget(o.id)}
               className={cn(
                 "flex w-full items-center gap-3 rounded-lg border border-transparent p-2 text-left transition-colors hover:bg-accent",
                 on && "border-success/40 bg-success/10",

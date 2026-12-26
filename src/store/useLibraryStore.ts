@@ -42,10 +42,10 @@ interface LibraryState {
   pending: Pending;
   /** setup-dialog playlist groups the user folded away */
   collapsedGroups: string[];
-  /** the one playlist the feed's swipe-right adds to (independent of the
+  /** playlists the feed's swipe-right adds to (independent of the
    *  hotkey targets) */
-  feedTargetId: string | null;
-  setFeedTarget: (id: string | null) => void;
+  feedTargetIds: string[];
+  toggleFeedTarget: (id: string) => void;
   toggleGroup: (id: string) => void;
 
   loadPlaylists: (force?: boolean) => Promise<void>;
@@ -101,8 +101,10 @@ export const useLibraryStore = create<LibraryState>()(
       positions: {},
       pending: {},
       collapsedGroups: [],
-      feedTargetId: null,
-      setFeedTarget: (id) => set({ feedTargetId: id }),
+      feedTargetIds: [],
+      toggleFeedTarget: (id) => set(({ feedTargetIds: ids }) => ({
+        feedTargetIds: ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id],
+      })),
 
       toggleGroup: (id) => {
         const cur = get().collapsedGroups;
@@ -228,12 +230,13 @@ export const useLibraryStore = create<LibraryState>()(
     }),
     {
       name: "spoton.library",
-      version: 2,
+      version: 3,
       migrate: (persisted, version) => {
         const s = persisted as Partial<LibraryState> | undefined;
         // auto-advance historically defaulted ON, which fights multi-filing.
         if (version < 2 && s?.settings) s.settings.autoAdvance = false;
-        return s as LibraryState;
+        const old = (s as { feedTargetId?: string } | undefined)?.feedTargetId;
+        return { ...s, feedTargetIds: old ? [old] : [] } as LibraryState;
       },
       partialize: (s) => ({
         sourceId: s.sourceId,
@@ -242,7 +245,7 @@ export const useLibraryStore = create<LibraryState>()(
         positions: s.positions,
         pending: s.pending,
         collapsedGroups: s.collapsedGroups,
-        feedTargetId: s.feedTargetId,
+        feedTargetIds: s.feedTargetIds,
       }),
     },
   ),
